@@ -29,6 +29,12 @@ inputs:
   copyright-holder:
     description: Copyright holder for addlicense.
     required: true
+  check-spdx-headers:
+    description: |
+      Require complete SPDX headers on new files. The full Apache 2.0 notice
+      may be accompanied by a single Apache-2.0 SPDX identifier.
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -55,6 +61,7 @@ runs:
       env:
         LICENSE_TYPE: ${{ inputs.license-type }}
         COPYRIGHT_HOLDER: ${{ inputs.copyright-holder }}
+        CHECK_SPDX_HEADERS: ${{ inputs.check-spdx-headers }}
         BASE_REV: ${{ github.event.pull_request.base.sha }}
       run: >
         "$GITHUB_ACTION_PATH/lint.sh" "$BASE_REV"
