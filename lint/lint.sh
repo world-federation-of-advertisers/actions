@@ -46,6 +46,7 @@ read_exclude_pathspecs() {
 # Arguments:
 #   Base revision
 #   Revision
+#   Additional git diff options
 get_changed_files() {
   local -r base_revision="$1"
   local -r revision="${2:-HEAD}"
@@ -57,7 +58,7 @@ get_changed_files() {
     --relative \
     --name-only \
     -z \
-    --diff-filter=AMRC \
+    "${@:3}" \
     "${base_revision}" "${revision}" -- \
     "${exclude_pathspecs[@]}"
 }
@@ -91,6 +92,20 @@ addlicense_cmd() {
     return 1
   }
   echo 'Done' >&2
+}
+
+spdx_headers_cmd() {
+  local -a added_files=()
+  readarray -d '' -t added_files < <(
+    get_changed_files "$1" "$2" --diff-filter=A --find-renames
+  )
+  local -r added_files_pid="$!"
+  wait "${added_files_pid}" || return
+
+  if (( ${#added_files[@]} )); then
+    echo 'Checking SPDX headers on new files...' >&2
+    python3 "$(dirname -- "${BASH_SOURCE[0]}")/check_license_headers.py" "${added_files[@]}"
+  fi
 }
 
 ktfmt_cmd() {
@@ -154,8 +169,13 @@ run_linter() {
 #   Base revision
 #   Revision
 main() {
+  local -r base_revision="$1"
+  local -r revision="${2:-HEAD}"
+
   local -a changed_files=()
-  readarray -d '' -t changed_files < <(get_changed_files "$@")
+  readarray -d '' -t changed_files < <(
+    get_changed_files "${base_revision}" "${revision}" --diff-filter=AMRC
+  )
   local -r changed_files_pid="$!"
   wait "${changed_files_pid}"
 
@@ -167,6 +187,9 @@ main() {
   local -i has_errors=0
 
   run_linter addlicense_cmd "${ALL_FILES_PATTERN}" || has_errors=1
+  if [[ "${CHECK_SPDX_HEADERS:-false}" == true ]]; then
+    spdx_headers_cmd "${base_revision}" "${revision}" || has_errors=1
+  fi
   run_linter ktfmt_cmd "${KOTLIN_PATTERN}" || has_errors=1
   run_linter buildifier_cmd "${BAZEL_PATTERN}" || has_errors=1
   run_linter clang_format_cmd "${CPP_OR_PROTO_PATTERN}" || has_errors=1
